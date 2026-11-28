@@ -14,6 +14,8 @@ export const COLUMN_ROLE_LABELS: Record<ColumnRole, string> = {
 export interface ParsedSpreadsheet {
   headers: string[];
   rows: string[][];
+  /** Set when the file carries its own structure (OFX), so the columns and date format are already known. */
+  format?: "ofx";
 }
 
 /** Maps a column index in the parsed spreadsheet to the role it plays. */
