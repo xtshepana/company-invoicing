@@ -12,23 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { parseSpreadsheetFile } from "@/lib/bank-import/parse-file";
 import { normalizeRows } from "@/lib/bank-import/normalize-rows";
+import { guessRole } from "@/lib/bank-import/guess-role";
 import { COLUMN_ROLE_LABELS, DATE_FORMATS, type ColumnMapping, type ColumnRole, type ParsedSpreadsheet } from "@/lib/bank-import/types";
 import { importBankTransactionsAction } from "@/server/actions/bank-transaction-actions";
 import { formatCurrency } from "@/lib/money";
 
 const ROLE_OPTIONS = Object.entries(COLUMN_ROLE_LABELS) as [ColumnRole, string][];
-
-function guessRole(header: string): ColumnRole {
-  const h = header.toLowerCase();
-  if (h.includes("date")) return "date";
-  if (h.includes("balance")) return "balance";
-  if (h.includes("debit") || h.includes("withdrawal") || h.includes("payment out")) return "debit";
-  if (h.includes("credit") || h.includes("deposit") || h.includes("payment in")) return "credit";
-  if (h.includes("amount") || h.includes("value")) return "amount";
-  if (h.includes("ref")) return "reference";
-  if (h.includes("desc") || h.includes("narrative") || h.includes("detail")) return "description";
-  return "ignore";
-}
 
 type Step = "upload" | "map" | "done";
 
@@ -75,9 +64,14 @@ export function ImportWizard({ currency }: { currency: string }) {
         guessed[index] = guessRole(header);
       });
       setMapping(guessed);
+      // An OFX file always carries ISO dates and signed amounts, whatever date format was picked for an earlier file.
+      if (data.format === "ofx") {
+        setDateFormat("yyyy-MM-dd");
+        setInvertAmount(false);
+      }
       setStep("map");
     } catch {
-      toast.error("Could not read this file. Make sure it's a valid CSV or Excel export.");
+      toast.error("Could not read this file. Make sure it's a valid CSV, OFX or Excel export.");
     } finally {
       setParsing(false);
     }
@@ -115,7 +109,7 @@ export function ImportWizard({ currency }: { currency: string }) {
       <Card>
         <CardHeader>
           <CardTitle>Upload a statement</CardTitle>
-          <CardDescription>CSV or Excel (.xlsx) export from your bank&apos;s online banking.</CardDescription>
+          <CardDescription>CSV, OFX or Excel (.xlsx) export from your bank&apos;s online banking.</CardDescription>
         </CardHeader>
         <CardContent>
           <label
@@ -124,12 +118,12 @@ export function ImportWizard({ currency }: { currency: string }) {
           >
             <Upload className="h-8 w-8 text-muted-foreground" />
             <span className="text-sm text-muted-foreground">
-              {parsing ? "Reading file…" : "Click to choose a .csv, .xlsx, or .xls file"}
+              {parsing ? "Reading file…" : "Click to choose a .csv, .ofx, .xlsx, or .xls file"}
             </span>
             <input
               id="statement-file"
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept=".csv,.ofx,.qfx,.ofc,.xlsx,.xls"
               className="sr-only"
               onChange={handleFileChange}
               disabled={parsing}
@@ -148,7 +142,16 @@ export function ImportWizard({ currency }: { currency: string }) {
           <CardHeader>
             <CardTitle>Map columns</CardTitle>
             <CardDescription>
-              Tell us what each column in <span className="font-medium">{filename}</span> means.
+              {parsed.format === "ofx" ? (
+                <>
+                  <span className="font-medium">{filename}</span> is an OFX statement, so the columns are already set.
+                  Check the preview below and import.
+                </>
+              ) : (
+                <>
+                  Tell us what each column in <span className="font-medium">{filename}</span> means.
+                </>
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

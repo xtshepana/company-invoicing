@@ -1,18 +1,25 @@
 import Papa from "papaparse";
 import type ExcelJS from "exceljs";
 import type { ParsedSpreadsheet } from "@/lib/bank-import/types";
+import { decodeOfxBytes, looksLikeOfx, parseOfx } from "@/lib/bank-import/parse-ofx";
 
-/** Parses a bank statement export (CSV or Excel) into a raw header row + data rows, for the column-mapping UI. Runs client-side — nothing is uploaded until the user confirms the mapping. */
+/** Parses a bank statement export (CSV, OFX or Excel) into a raw header row + data rows, for the column-mapping UI. Runs client-side — nothing is uploaded until the user confirms the mapping. */
 export async function parseSpreadsheetFile(file: File): Promise<ParsedSpreadsheet> {
   const name = file.name.toLowerCase();
   if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
     return parseExcelFile(file);
   }
-  return parseCsvFile(file);
+
+  const bytes = await file.arrayBuffer();
+  // Decided by the content as well as the name, so an OFX statement saved as .txt (or a CSV named .ofx) still works.
+  const isOfxName = /\.(ofx|qfx|ofc)$/.test(name);
+  if (isOfxName || looksLikeOfx(new TextDecoder("latin1").decode(bytes.slice(0, 4096)))) {
+    return parseOfx(decodeOfxBytes(bytes));
+  }
+  return parseCsvText(new TextDecoder("utf-8").decode(bytes));
 }
 
-async function parseCsvFile(file: File): Promise<ParsedSpreadsheet> {
-  const text = await file.text();
+function parseCsvText(text: string): ParsedSpreadsheet {
   const result = Papa.parse<string[]>(text, { skipEmptyLines: true });
   const rows = result.data.filter((row) => row.some((cell) => cell.trim() !== ""));
   if (rows.length === 0) return { headers: [], rows: [] };
