@@ -58,7 +58,55 @@ Your services are not affected by this change. For your security, please confirm
 Thank you for your continued support.`,
 };
 
+export const REWARDS_URL = "https://rewards.thethatelecom.co.za";
+
+/** Invites existing customers to Thetha Rewards. The terms are the ones published on the rewards site. */
+export const REWARDS_TEMPLATE = {
+  subject: "Introducing Thetha Rewards: earn 10% when you refer a business",
+  body: `Dear {customer_name},
+
+We have launched Thetha Rewards, our referral programme, and we would like you to be one of the first to join.
+
+If you know another business that could use VoIP or a new website, introduce them to us and earn commission:
+
+- 10% of every monthly payment your referred client makes, for as long as they stay a paying monthly client, for up to 24 months.
+- 10% once on an eligible once-off website design project.
+
+Setup, installation and Cloud PBX charges are excluded. Commission is paid by EFT once the client's payment has been received and verified.
+
+Getting started takes a minute. Create an account and apply, we review every application, and once you are approved you get your own referral code and a personal link to share.
+
+[button: Join Thetha Rewards | ${REWARDS_URL}]
+
+Questions? Call us on {company_phone} or email {company_email}.
+
+Thank you for being a Thetha Telecom customer.`,
+};
+
 const PLACEHOLDER_TOKEN = /\{([a-z_]+)\}/g;
+/** A whole paragraph of the form [button: Label | https://address]. */
+const BUTTON_PARAGRAPH = /^\[button:\s*([^|\]]+?)\s*\|\s*([^\s\]|]+)\s*\]$/i;
+const BUTTON_START = /\[button\b/i;
+const BUTTON_HELP = "A button must be on its own line, written like this: [button: Join now | https://example.com]";
+
+/** The label and address of a button paragraph, or null if it is not a valid one. Only https addresses are allowed. */
+export function parseNoticeButton(paragraph: string): { label: string; url: string } | null {
+  const match = BUTTON_PARAGRAPH.exec(paragraph.trim());
+  if (!match) return null;
+  const label = match[1].trim();
+  if (!label || label.length > 60) return null;
+  try {
+    const url = new URL(match[2]);
+    return url.protocol === "https:" && url.hostname.includes(".") ? { label, url: url.toString() } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A table-based button: the form email clients (Outlook included) draw reliably, unlike a styled link alone. */
+function buttonHtml(label: string, url: string): string {
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin: 20px 0;"><tr><td bgcolor="#1a1a1a" style="border-radius: 6px; background: #1a1a1a;"><a href="${escapeHtml(url)}" target="_blank" style="display: inline-block; padding: 12px 28px; font-size: 16px; font-weight: bold; color: #ffffff; text-decoration: none; border-radius: 6px;">${escapeHtml(label)}</a></td></tr></table>`;
+}
 const EMAIL_PATTERN = /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]{2,}$/;
 
 function escapeHtml(value: string): string {
@@ -202,6 +250,8 @@ export function renderNoticeBodyHtml(template: string, vars: NoticeVars): string
 
   return paragraphs
     .map((paragraph) => {
+      const button = parseNoticeButton(paragraph);
+      if (button) return buttonHtml(button.label, button.url);
       if (paragraph === "{bank_details}" && vars.company.bank) {
         const lines = bankDetailsLines(vars.company.bank).map(escapeHtml).join("<br>");
         return `<div style="margin: 16px 0; padding: 12px 16px; background: #f6f6f6; border-left: 3px solid #1a1a1a; font-size: 14px; line-height: 1.7;">${lines}</div>`;
@@ -238,6 +288,20 @@ export function validateNoticeContent(subject: string, body: string, company: No
   }
   if (usesBankDetails(body) && !company.bank) {
     return "Your message uses {bank_details}, but the bank name, account name and account number aren't all filled in under Settings > Bank details.";
+  }
+  return buttonProblem(body);
+}
+
+/**
+ * Anything that starts a button but is not one paragraph of its own with a valid https address would reach customers
+ * as literal "[button: ...]" text, so it is reported instead.
+ */
+function buttonProblem(body: string): string | null {
+  const paragraphs = body.replace(/\r\n/g, "\n").split(/\n{2,}/);
+  for (const paragraph of paragraphs) {
+    if (BUTTON_START.test(paragraph) && !parseNoticeButton(paragraph)) {
+      return `${BUTTON_HELP}. The address must start with https://.`;
+    }
   }
   return null;
 }
