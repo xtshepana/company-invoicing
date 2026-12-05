@@ -6,8 +6,11 @@ import {
   deliverableEmail,
   findUnknownPlaceholders,
   noticeCompanyFromSettings,
+  parseNoticeButton,
   renderNoticeBodyHtml,
   renderNoticeSubject,
+  REWARDS_TEMPLATE,
+  REWARDS_URL,
   validateNoticeContent,
   type NoticeCompany,
   type NoticeVars,
@@ -205,5 +208,98 @@ describe("sendNoticeSchema", () => {
     expect(sendNoticeSchema.safeParse({ ...valid, body: "" }).success).toBe(false);
     expect(sendNoticeSchema.safeParse({ ...valid, customer_ids: [] }).success).toBe(false);
     expect(sendNoticeSchema.safeParse({ ...valid, send_token: "not-a-uuid" }).success).toBe(false);
+  });
+});
+
+describe("buttons in a notice", () => {
+  const button = `[button: Join Thetha Rewards | ${REWARDS_URL}]`;
+
+  it("parses a button paragraph", () => {
+    expect(parseNoticeButton(button)).toEqual({ label: "Join Thetha Rewards", url: "https://rewards.thethatelecom.co.za/" });
+  });
+
+  it("only accepts https addresses with a real host, a label and nothing else on the line", () => {
+    for (const bad of [
+      "[button: Join | http://rewards.thethatelecom.co.za]",
+      "[button: Join | javascript:alert(1)]",
+      "[button: Join | https://localhost]",
+      "[button: | https://rewards.thethatelecom.co.za]",
+      `[button: ${"x".repeat(61)} | https://rewards.thethatelecom.co.za]`,
+      "Please click [button: Join | https://rewards.thethatelecom.co.za]",
+      "[button: Join | https://rewards.thethatelecom.co.za] and more",
+      "[button: Join https://rewards.thethatelecom.co.za]",
+    ]) {
+      expect(parseNoticeButton(bad), bad).toBeNull();
+    }
+  });
+
+  it("renders a table-based button linking to the address", () => {
+    const html = renderNoticeBodyHtml(`Hello\n\n${button}\n\nBye`, vars);
+    expect(html).toContain('<a href="https://rewards.thethatelecom.co.za/"');
+    expect(html).toContain(">Join Thetha Rewards</a>");
+    expect(html).toContain('role="presentation"');
+    expect(html).toContain("<p>Hello</p>");
+    expect(html).toContain("<p>Bye</p>");
+  });
+
+  it("escapes the label and never lets an address break out of the attribute", () => {
+    const html = renderNoticeBodyHtml('[button: <b>Join</b> & save | https://x.co.za/?a="b"&c=<d>]', vars);
+    expect(html).toContain("&lt;b&gt;Join&lt;/b&gt; &amp; save");
+    expect(html).not.toContain("<b>");
+    const href = /<a href="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(href.startsWith("https://x.co.za/?a=")).toBe(true);
+    expect(href).not.toMatch(/[<>"]/);
+    expect(html.match(/<a /g)).toHaveLength(1);
+  });
+
+  it("leaves a malformed button as plain text rather than a link", () => {
+    const html = renderNoticeBodyHtml("Click [button: Join | http://insecure.example.com] now", vars);
+    expect(html).not.toContain("<a ");
+  });
+
+  it("is accepted by validation when valid, and explained when not", () => {
+    expect(validateNoticeContent("Subject", `Hello\n\n${button}`, company)).toBeNull();
+    expect(validateNoticeContent("Subject", "[button: Join | http://rewards.thethatelecom.co.za]", company)).toMatch(/https/);
+    expect(validateNoticeContent("Subject", "Click [button: Join | https://rewards.thethatelecom.co.za] now", company)).toMatch(
+      /own line/
+    );
+    expect(validateNoticeContent("Subject", "[button: Join", company)).toMatch(/\[button:/);
+  });
+
+  it("reaches the customer's email", () => {
+    const { html } = customerNoticeEmail({
+      companyName: company.name,
+      subject: "Hi",
+      bodyHtml: renderNoticeBodyHtml(button, vars),
+      signature: company.signature,
+    });
+    expect(html).toContain('href="https://rewards.thethatelecom.co.za/"');
+  });
+});
+
+describe("the Thetha Rewards invitation template", () => {
+  it("passes the same validation as anything typed by hand", () => {
+    expect(validateNoticeContent(REWARDS_TEMPLATE.subject, REWARDS_TEMPLATE.body, company)).toBeNull();
+    expect(validateNoticeContent(REWARDS_TEMPLATE.subject, REWARDS_TEMPLATE.body, noBankCompany)).toBeNull();
+  });
+
+  it("renders with the customer's details, one Join Thetha Rewards button, and no leftover placeholders", () => {
+    const html = renderNoticeBodyHtml(REWARDS_TEMPLATE.body, vars);
+    expect(html).toContain("Dear Acme Attorneys,");
+    expect(html).toContain("0615135194");
+    expect(html).toContain("info@thethatelecom.co.za");
+    expect(html.match(/<a /g)).toHaveLength(1);
+    expect(html).toContain(">Join Thetha Rewards</a>");
+    expect(html).not.toMatch(/\{[a-z_]+\}/);
+    expect(html).not.toContain("[button");
+    expect(renderNoticeSubject(REWARDS_TEMPLATE.subject, vars)).toBe(REWARDS_TEMPLATE.subject);
+  });
+
+  it("states the programme terms as published on the rewards site", () => {
+    const text = REWARDS_TEMPLATE.body;
+    expect(text).toContain("10% of every monthly payment");
+    expect(text).toContain("up to 24 months");
+    expect(text).toContain("Setup, installation and Cloud PBX charges are excluded");
+    expect(text).toContain("paid by EFT");
   });
 });

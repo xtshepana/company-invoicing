@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Send, FlaskConical, FileText } from "lucide-react";
+import { Send, FlaskConical, FileText, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +27,7 @@ import { customerNoticeEmail } from "@/lib/email/templates";
 import {
   BANKING_CHANGE_TEMPLATE,
   NOTICE_PLACEHOLDERS,
+  REWARDS_TEMPLATE,
   renderNoticeBodyHtml,
   renderNoticeSubject,
   validateNoticeContent,
@@ -113,10 +114,10 @@ export function NoticeComposer({ recipients, unreachable, company, adminEmail, s
     });
   }
 
-  function applyTemplate() {
-    if (body.trim() && !window.confirm("Replace what you've written with the banking details template?")) return;
-    setSubject(BANKING_CHANGE_TEMPLATE.subject);
-    setBody(BANKING_CHANGE_TEMPLATE.body);
+  function applyTemplate(template: { subject: string; body: string }, name: string) {
+    if (body.trim() && !window.confirm(`Replace what you've written with the ${name} template?`)) return;
+    setSubject(template.subject);
+    setBody(template.body);
   }
 
   function buildFormData(withRecipients: boolean) {
@@ -171,9 +172,26 @@ export function NoticeComposer({ recipients, unreachable, company, adminEmail, s
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button type="button" variant="outline" size="sm" onClick={applyTemplate} disabled={pending}>
-              <FileText /> Use the name &amp; banking details template
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyTemplate(BANKING_CHANGE_TEMPLATE, "banking details")}
+                disabled={pending}
+              >
+                <FileText /> Use the name &amp; banking details template
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyTemplate(REWARDS_TEMPLATE, "Thetha Rewards")}
+                disabled={pending}
+              >
+                <Gift /> Use the Thetha Rewards invitation template
+              </Button>
+            </div>
 
             <div className="space-y-2">
               <Label htmlFor="notice-subject">Subject</Label>
@@ -212,6 +230,10 @@ export function NoticeComposer({ recipients, unreachable, company, adminEmail, s
                   </Button>
                 ))}
               </div>
+              <p className="text-xs text-muted-foreground">
+                To add a button, put this on a line of its own:{" "}
+                <code className="rounded bg-muted px-1">[button: Join now | https://example.com]</code>
+              </p>
               {!company.bank ? (
                 <p className="text-xs text-muted-foreground">
                   Your bank details aren&apos;t complete yet, so {"{bank_details}"} can&apos;t be used.{" "}
