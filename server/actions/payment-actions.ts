@@ -3,14 +3,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { requireModuleAccess } from "@/server/services/auth";
 import { recordAuditLog } from "@/server/services/audit";
 import { recordPaymentSchema, applyCreditSchema } from "@/lib/validations/payments";
-import { getCompanySettings } from "@/lib/config/system-settings";
-import { sendEmail } from "@/server/services/email";
-import { paymentReceiptEmail } from "@/lib/email/templates";
-import { emailSignatureFromSettings } from "@/lib/email/signature";
 import type { ActionResult } from "@/server/actions/auth-actions";
 import type { Json } from "@/types/database";
 
@@ -73,44 +68,13 @@ export async function recordPaymentAction(_prev: ActionResult, formData: FormDat
     newValue: { ...parsed.data, sum_allocated: sumAllocated } as unknown as Json,
   });
 
-  await sendPaymentReceiptEmail(parsed.data.customer_id, parsed.data.amount, parsed.data.payment_date);
+  // Deliberately no confirmation email to the customer: they are not told about a payment automatically.
 
   revalidatePath("/payments");
   revalidatePath("/invoices");
   revalidatePath(`/customers/${parsed.data.customer_id}`);
   if (bankTransactionId) revalidatePath("/bank-reconciliation");
   redirect(`/payments/${paymentId}`);
-}
-
-/** Uses the service-role client — see the matching comment on sendInvoiceSentEmail in invoice-actions.ts. */
-async function sendPaymentReceiptEmail(customerId: string, amount: number, paymentDate: string): Promise<void> {
-  const admin = createAdminSupabaseClient();
-  const { data: customer } = await admin
-    .from("customers")
-    .select("email, company_name")
-    .eq("id", customerId)
-    .single();
-  if (!customer?.email) return;
-
-  const settings = await getCompanySettings();
-  const content = paymentReceiptEmail({
-    companyName: settings.company_name,
-    signature: emailSignatureFromSettings(settings),
-    customerName: customer.company_name,
-    amount,
-    paymentDate,
-    currency: settings.default_currency,
-  });
-
-  await sendEmail({
-    to: customer.email,
-    ...content,
-    emailType: "payment_receipt",
-    entity: "customers",
-    entityId: customerId,
-    cc: settings.accounts_notification_email,
-    fromName: settings.company_name,
-  });
 }
 
 export async function applyCustomerCreditAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
