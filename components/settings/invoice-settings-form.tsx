@@ -194,7 +194,7 @@ export function InvoiceSettingsForm({ settings }: { settings: CompanySettings })
             placeholder="accounts@yourcompany.co.za"
           />
           <p className="text-xs text-muted-foreground">
-            Gets a copy (CC) of every invoice, quote, credit note, receipt and payment reminder sent to a
+            Gets a copy (CC) of every invoice, quote, credit note and payment reminder sent to a
             customer. Left blank, no copies are sent.
           </p>
         </div>
