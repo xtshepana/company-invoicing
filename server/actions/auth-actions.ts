@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getServerEnv } from "@/lib/env";
+import { SIGN_IN_UNAVAILABLE, signInErrorMessage } from "@/lib/auth/sign-in-error";
 import {
   changePasswordSchema,
   forgotPasswordSchema,
@@ -27,10 +28,17 @@ export async function loginAction(_prev: ActionResult, formData: FormData): Prom
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
+  let signIn;
+  try {
+    signIn = await supabase.auth.signInWithPassword(parsed.data);
+  } catch {
+    // A thrown error is the service being unreachable, never a rejected password.
+    return { error: SIGN_IN_UNAVAILABLE };
+  }
+  const { data, error } = signIn;
 
   if (error) {
-    return { error: "Incorrect email or password." };
+    return { error: signInErrorMessage(error) };
   }
 
   const { data: profile } = await supabase
