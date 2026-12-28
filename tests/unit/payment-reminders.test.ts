@@ -28,14 +28,18 @@ const state = {
 
 function invoiceQuery() {
   const builder: Record<string, unknown> = {};
+  let dueBefore: string | null = null;
   builder.select = () => builder;
-  for (const method of ["gt", "not", "lte", "order"]) {
+  for (const method of ["gt", "not", "lt", "order"]) {
     builder[method] = (...args: unknown[]) => {
       state.queries.push([method, ...args]);
+      if (method === "lt" && args[0] === "due_date") dueBefore = String(args[1]);
       return builder;
     };
   }
-  builder.then = (resolve: (value: unknown) => unknown) => resolve({ data: state.invoices, error: null });
+  // Like the database, hand back only the invoices whose due date is strictly before the date asked for.
+  builder.then = (resolve: (value: unknown) => unknown) =>
+    resolve({ data: state.invoices.filter((row) => dueBefore === null || row.due_date < dueBefore), error: null });
   return builder;
 }
 
@@ -92,7 +96,7 @@ function invoice(n: number, customer: number, balance = 100, over: Partial<Invoi
   return {
     id: `inv-${n}`,
     invoice_number: `INV-${String(n).padStart(6, "0")}`,
-    due_date: "2026-10-31",
+    due_date: "2026-10-30",
     balance_due: balance,
     customer_id: `cust-${customer}`,
     customers: { email: `c${customer}@x.co.za`, company_name: `Customer ${customer}`, customer_reference: `CUS00${customer}` },
@@ -162,7 +166,23 @@ describe("reminder 1 - the last day of the month", () => {
 
     expect(state.queries).toContainEqual(["gt", "balance_due", 0]);
     expect(state.queries).toContainEqual(["not", "status", "in", "(draft,cancelled,void)"]);
-    expect(state.queries).toContainEqual(["lte", "due_date", today]);
+    expect(state.queries).toContainEqual(["lt", "due_date", today]);
+  });
+
+  it("does not remind about an invoice that is due today - only ones whose due date has passed", async () => {
+    state.invoices = [invoice(1, 1, 500, { due_date: today }), invoice(2, 2, 250, { due_date: "2026-10-30" })];
+    const result = await runPaymentReminders(admin as never, settings, today);
+
+    expect(result).toMatchObject({ overdueInvoices: 1, newlyFlagged: 1, customersEmailed: 1 });
+    expect(sentOfType("payment_reminder_1").map((p) => p.to)).toEqual(["c2@x.co.za"]);
+    expect([...state.flags]).toEqual(["inv-2|reminder_1|2026-10-01"]);
+  });
+
+  it("picks that invoice up on the 5th, when it is past due", async () => {
+    state.invoices = [invoice(1, 1, 500, { due_date: today })];
+    const result = await runPaymentReminders(admin as never, settings, "2026-11-05");
+
+    expect(result).toMatchObject({ stage: "reminder_2", overdueInvoices: 1, customersEmailed: 1 });
   });
 
   it("sends nothing the second time the job runs the same day", async () => {

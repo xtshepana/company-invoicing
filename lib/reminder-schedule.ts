@@ -1,8 +1,9 @@
 /**
  * The payment reminder calendar, as agreed for monthly billing (invoices are created on the 26th and fall due on the
  * last day of the month):
- *   - last day of every month  -> reminder 1, emailed to each customer with an unpaid invoice
+ *   - last day of every month  -> reminder 1, emailed to each customer with an unpaid invoice that is already past due
  *   - the 5th                  -> reminder 2 (the final one), emailed the same way
+ * (An invoice due on the day itself is not past due yet, so it waits for the next step.)
  *   - the 7th                  -> ONE list of every unpaid account, sent to the owner for blocking
  * Pure date rules; the daily job (server/services/payment-reminders.ts) acts on them.
  */
