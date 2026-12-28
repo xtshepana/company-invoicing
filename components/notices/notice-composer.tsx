@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Send, FlaskConical, FileText, Gift } from "lucide-react";
+import { Send, FlaskConical, FileText, Gift, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +26,7 @@ import { sendNoticeAction, sendNoticeTestAction } from "@/server/actions/notice-
 import { customerNoticeEmail } from "@/lib/email/templates";
 import {
   BANKING_CHANGE_TEMPLATE,
+  BANKING_REMINDER_TEMPLATE,
   NOTICE_PLACEHOLDERS,
   REWARDS_TEMPLATE,
   renderNoticeBodyHtml,
@@ -181,6 +182,15 @@ export function NoticeComposer({ recipients, unreachable, company, adminEmail, s
                 disabled={pending}
               >
                 <FileText /> Use the name &amp; banking details template
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => applyTemplate(BANKING_REMINDER_TEMPLATE, "banking details reminder")}
+                disabled={pending}
+              >
+                <BellRing /> Use the banking details reminder template
               </Button>
               <Button
                 type="button"
