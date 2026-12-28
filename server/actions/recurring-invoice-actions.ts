@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireModuleAccess } from "@/server/services/auth";
 import { recordAuditLog } from "@/server/services/audit";
-import { recurringInvoiceSchema, RECURRING_STATUSES } from "@/lib/validations/recurring-invoices";
+import { recurringInvoiceSchema, recurringInvoiceUpdateSchema, RECURRING_STATUSES } from "@/lib/validations/recurring-invoices";
 import { getCompanySettings } from "@/lib/config/system-settings";
 import { applyBillingDay } from "@/lib/billing-schedule";
 import type { ActionResult } from "@/server/actions/auth-actions";
@@ -98,7 +98,7 @@ export async function updateRecurringInvoiceAction(_prev: ActionResult, formData
   const id = formData.get("id");
   if (typeof id !== "string" || !id) return { error: "Missing recurring invoice." };
 
-  const parsed = recurringInvoiceSchema.safeParse(parseFormData(formData));
+  const parsed = recurringInvoiceUpdateSchema.safeParse(parseFormData(formData));
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
   }
