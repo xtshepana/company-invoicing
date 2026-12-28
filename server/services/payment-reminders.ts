@@ -35,7 +35,7 @@ interface OverdueInvoice {
 export interface ReminderRunResult {
   /** Which step today is, or null when it is not a reminder day. */
   stage: ReminderStage | null;
-  /** Unpaid, issued invoices that are past due today. */
+  /** Unpaid, issued invoices whose due date has already passed (one due today is not counted until tomorrow). */
   overdueInvoices: number;
   /** Of those, how many had not yet been handled for this step this month. */
   newlyFlagged: number;
@@ -111,8 +111,10 @@ function failureReason(outcome: SendEmailResult): string {
 
 /**
  * The daily payment reminder step. On the last day of the month (reminder 1) and on the 5th (the final reminder) every
- * customer with an unpaid, overdue invoice is emailed ONE reminder listing all of theirs, and the owner gets a summary of
+ * customer with an unpaid invoice that is already past its due date is emailed ONE reminder listing all of theirs, and the owner gets a summary of
  * who was and was not reached. On the 7th the owner gets a single list of every account still unpaid, for blocking.
+ * An invoice due TODAY is not past due yet, so it is left for the next reminder day (the invoices are due on the last day
+ * of the month, the same day as reminder 1, so the first reminder for a month's invoices is the 5th).
  * Drafts, cancelled and void invoices are never included (a draft has not been sent to the customer, so reminding them
  * about it would be confusing). Safe to run any number of times in a day: each invoice is handled once per step per month.
  */
@@ -126,7 +128,7 @@ export async function runPaymentReminders(admin: AdminClient, settings: CompanyS
     .select("id, invoice_number, due_date, balance_due, customer_id, customers(email, company_name, customer_reference)")
     .gt("balance_due", 0)
     .not("status", "in", "(draft,cancelled,void)")
-    .lte("due_date", today)
+    .lt("due_date", today)
     .order("due_date", { ascending: true });
   const overdue = (data ?? []) as unknown as OverdueInvoice[];
   result.overdueInvoices = overdue.length;
