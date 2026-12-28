@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   BANKING_CHANGE_TEMPLATE,
+  BANKING_REMINDER_TEMPLATE,
   bankDetailsFromSettings,
   bankDetailsLines,
   deliverableEmail,
@@ -188,6 +189,30 @@ describe("the banking change template's greeting", () => {
   it("still lets a notice greet each customer by name", () => {
     const html = renderNoticeBodyHtml("Dear {customer_name},\n\nHello.", vars);
     expect(html.startsWith("<p>Dear Acme Attorneys,</p>")).toBe(true);
+  });
+});
+
+describe("the banking details reminder template", () => {
+  it("is valid when the bank details are set, and blocked until they are", () => {
+    expect(validateNoticeContent(BANKING_REMINDER_TEMPLATE.subject, BANKING_REMINDER_TEMPLATE.body, company)).toBeNull();
+    expect(validateNoticeContent(BANKING_REMINDER_TEMPLATE.subject, BANKING_REMINDER_TEMPLATE.body, noBankCompany)).toMatch(/Settings > Bank details/);
+  });
+
+  it("greets the customer by name and fills in the company name, bank details, account number and contact details", () => {
+    const html = renderNoticeBodyHtml(BANKING_REMINDER_TEMPLATE.body, vars);
+    expect(html.startsWith("<p>Dear Acme Attorneys,</p>")).toBe(true);
+    expect(html).toContain("Kati Technologies is now THETHA TELECOM (PTY)LTD");
+    expect(html).toContain("1234567890");
+    expect(html).toContain("250655");
+    expect(html).toContain("ACM001");
+    expect(html).toContain("0615135194");
+    expect(html).toContain("info@thethatelecom.co.za");
+    expect(html).not.toMatch(/\{[a-z_]+\}/);
+  });
+
+  it("is clearly a reminder and tells customers to confirm the details before paying", () => {
+    expect(renderNoticeSubject(BANKING_REMINDER_TEMPLATE.subject, vars)).toBe("Reminder: our new company name and banking details - THETHA TELECOM (PTY)LTD");
+    expect(BANKING_REMINDER_TEMPLATE.body).toContain("please confirm these details with us");
   });
 });
 

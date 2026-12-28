@@ -58,6 +58,27 @@ Your services are not affected by this change. For your security, please confirm
 Thank you for your continued support.`,
 };
 
+/**
+ * A follow-up to BANKING_CHANGE_TEMPLATE for customers who may still be paying the old way. It uses the company name and
+ * bank details from Settings, like the first notice, and names the old company name so customers recognise it.
+ */
+export const BANKING_REMINDER_TEMPLATE = {
+  subject: "Reminder: our new company name and banking details - {company_name}",
+  body: `Dear {customer_name},
+
+This is a friendly reminder that Kati Technologies is now {company_name}, and our banking details have changed.
+
+Please make all payments to the account below, and update any saved beneficiary, standing order or debit instruction that still uses our old details:
+
+{bank_details}
+
+Please use your account number, {account_number}, as the payment reference.
+
+Your services are not affected by this change. For your security, please confirm these details with us on {company_phone} or at {company_email} before making your next payment.
+
+Thank you for your continued support.`,
+};
+
 export const REWARDS_URL = "https://rewards.thethatelecom.co.za";
 
 /** Invites existing customers to Thetha Rewards. The terms are the ones published on the rewards site. */
